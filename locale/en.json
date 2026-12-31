@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session tutorial",
+    "description": "Turn one successful DSH session into an evidence-backed tutorial: steps, commands, file edits and verification, all read from the session log with no model call. Copy the Markdown, download it, save it to the library, or export it to disk.",
+    "detail": "docs/DETAIL.md"
+  }
+}
