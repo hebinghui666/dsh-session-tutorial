@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-tutorial",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn one successful DeepSeek Harness session into an evidence-backed tutorial: deterministic steps, commands, edits and verification, read from the session log with no model call.",
   "type": "module",
   "license": "MIT",
@@ -14,7 +14,7 @@
     "url": "https://github.com/hebinghui666/dsh-session-tutorial/issues"
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.5 <0.4.0",
+    "dsh": ">=0.3.0-rc.5 <0.4.0 || >=0.4.0-rc.1 <0.5.0",
     "node": ">=22.19.0"
   },
   "exports": {
@@ -31,6 +31,8 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
+    "scripts",
+    "test",
     "icon.svg",
     "README.md",
     "LICENSE"
@@ -45,7 +47,8 @@
     }
   },
   "scripts": {
-    "test": "node test/extract.test.mjs && node test/store.test.mjs && node test/routes.test.mjs && node test/tools.test.mjs"
+    "check": "node --check index.js && node --check client.js && node --check lib/extract.js && node --check lib/store.js && node --check scripts/extract-from-log.mjs",
+    "test": "node test/package.test.mjs && node test/extract.test.mjs && node test/store.test.mjs && node test/routes.test.mjs && node test/tools.test.mjs && node test/client.test.mjs"
   },
   "keywords": [
     "deepseek-harness",

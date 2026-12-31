@@ -140,6 +140,22 @@ test('routes refuse a non-owner principal', async () => {
   }
 })
 
+test('routes refuse an unauthenticated request without a peer', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-tutorial-routes-'))
+  try {
+    const store = new TutorialStore(home)
+    const routes = makeRoutes({ sessionQuery: {} }, store)
+    const route = routeOf(routes, '/health')
+    const res = fakeResponse()
+    await route.handler(fakeRequest(), res)
+    assert.equal(res.statusCode, 403)
+    assert.equal(JSON.parse(res.body).ok, false)
+    assert.equal(res.headers['content-type'], 'application/json; charset=utf-8')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 test('a failed draft read answers 500 with a readable error', async () => {
   const home = await mkdtemp(join(tmpdir(), 'dsh-tutorial-routes-'))
   try {

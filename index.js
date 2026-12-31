@@ -16,7 +16,7 @@ import { TutorialStore } from './lib/store.js'
 export const name = 'dsh-session-tutorial'
 export const inject = ['webServer', 'tools', 'sessionQuery']
 
-const VERSION = '0.1.0'
+const VERSION = '0.1.1'
 const API_PREFIX = '/api/session-tutorial'
 const BODY_MAX_BYTES = 256 * 1024
 const JSON_HEADERS = {
@@ -49,9 +49,14 @@ async function readBody(req) {
   return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
 }
 
-/** The authenticated owner principal the Host hands an admitted handler. */
+/**
+ * Whether the authenticated Peer is the local owner. Every route is registered
+ * with `auth: 'required'`, so the Host only admits a request with a live Peer
+ * and hands that Peer to the handler; a missing Peer or any other principal is
+ * refused instead of being treated as the owner.
+ */
 function isOwnerPeer(peer) {
-  return peer === undefined || peer?.principal?.kind === 'owner'
+  return peer?.principal?.kind === 'owner'
 }
 
 function queryOf(req) {

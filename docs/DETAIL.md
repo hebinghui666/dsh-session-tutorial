@@ -41,7 +41,7 @@
 ## 边界
 
 - **不生成内容，只整理证据。** 不会替你写「为什么这样做」的论述；那需要人（或另一个模型）来做。
-- **不调用模型。** 同一份会话日志永远得到同一篇教程，可以 diff。
+- **不调用模型。** 同一份会话日志得到同一篇教程（除 `generatedAt` 时间戳外内容完全确定；传入 `options.now` 可固定它，便于逐字节 diff）。
 - **步骤有预算。** 每章最多保留 8 个步骤（可调），超出的部分会显式写「省略 N 个步骤」，不会静默丢弃。
 - **会话范围。** 只列顶层会话（不含子代理、侧聊）。已归档会话仍可生成。
 - **路径核验只在本机。** 会话工作目录在当前磁盘上才核验存在性，其它情况标为「未核验」。
@@ -56,6 +56,8 @@
 ## 兼容性
 
 在 DSH `0.3.0-rc.5`（desktop profile）上开发与验证。宿主侧使用 `sessionQuery`、`tools`、`webServer`，浏览器侧使用 `slots`、`locale`、`layout` 四个公开接缝；没有依赖任何宿主私有 API。
+
+`engines.dsh` 同时放行 0.3.x 与 0.4.0 预发行线（`>=0.3.0-rc.5 <0.4.0 || >=0.4.0-rc.1 <0.5.0`）。0.4.0-rc.1 宿主的对外契约已按其随附源码核对：`webServer.register` 的 `{ kind, path, auth, handler(req, res, peer) }`、`tools.register` 的 `name/parameters/output.schema/output.render/execute`（合法 JSON Schema 子集）、`sessionQuery` 的 `readSession/listSessions/readTitleSnapshots` 返回结构，以及浏览器侧 `sidebar.panellist`、`main`、`conversation.session.header.actions` 三个插槽与 `locale.register/bind`、`layout.selectPanel`。
 
 ---
 

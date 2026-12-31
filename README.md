@@ -16,7 +16,9 @@ dsh plugin --profile desktop add github:OWNER/dsh-session-tutorial
 
 In the desktop app you can also use **Plugins → Add plugin** and point it at the checkout directory. Restart (or let HMR reload) and look for **Session tutorial** in the sidebar.
 
-Requires DSH `>=0.3.0-rc.5 <0.4.0` and Node `>=22.19.0`. No runtime dependencies.
+If a profile already has an `dsh-session-tutorial` dependency linked to another checkout, `dsh plugin add` refuses with `already-installed`; repoint or remove that existing `link:` entry first, because a profile holds one dependency per package name.
+
+Requires DSH `>=0.3.0-rc.5 <0.5.0` (0.3.x and the 0.4.0 prerelease line) and Node `>=22.19.0`. No runtime dependencies.
 
 ## Use
 
@@ -55,7 +57,7 @@ Requires DSH `>=0.3.0-rc.5 <0.4.0` and Node `>=22.19.0`. No runtime dependencies
 ## Limits (v0.1)
 
 - **Organises evidence; it does not write prose.** It will not invent a rationale or a "why" section — that needs a human or another model.
-- **No model call.** Same session log in, same tutorial out; the output can be diffed.
+- **No model call.** Same session log in, same tutorial out. Everything except the `generatedAt` wall-clock stamp is deterministic; pass `options.now` to the extractor to pin that stamp and get byte-identical drafts and Markdown for diffing.
 - **Step budget.** At most 8 steps per chapter by default (adjustable). Omitted steps are reported explicitly, never silently dropped.
 - **Top-level sessions only.** Subagent and side sessions are not listed. Archived sessions can still be drafted.
 - **Path verification is local.** Only paths inside the session's `cwd` are checked against this machine.
@@ -70,10 +72,11 @@ Requires DSH `>=0.3.0-rc.5 <0.4.0` and Node `>=22.19.0`. No runtime dependencies
 ## Development
 
 ```sh
-npm test
+npm run check   # node --check on every module
+npm test        # manifest/bundle contract, extractor, store, routes, tools, browser half
 ```
 
-The extractor (`lib/extract.js`) is pure: it takes a session header and an event array and returns the draft, so tests need no running Host.
+The extractor (`lib/extract.js`) is pure: it takes a session header and an event array and returns the draft, so tests need no running Host. The browser half is loaded through a stub `window.__ModuleLoader__` and a React stand-in, which checks its three slot registrations without a browser. `test/package.test.mjs` guards the manifest, bundle patch, locale metadata and module syntax so a checkout can be verified before it is installed into a profile.
 
 To inspect one real session log without the GUI:
 

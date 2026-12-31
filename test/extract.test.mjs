@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { classifyTool, countChecks, extractTutorial, formatClock, renderMarkdown } from '../lib/extract.js'
+import { classifyTool, countChecks, extractTutorial, formatClock, isInsideDirectory, renderMarkdown } from '../lib/extract.js'
 
 /** Build one synthetic session log; seq and time advance with every event. */
 function buildSession(build) {
@@ -184,4 +184,48 @@ test('keeps only the last turn when asked', () => {
 test('formatClock renders a stable clock for a timestamp', () => {
   assert.equal(formatClock(1_700_000_000_000).length, 8)
   assert.equal(formatClock(undefined), '')
+})
+
+test('the same log and a pinned clock yield identical drafts and Markdown', () => {
+  const session = buildSession((push) => {
+    push('turn/start', { turn: 1 })
+    push('user/message', { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: '固定时钟' }] })
+    push('tool/call', toolCall(1, 1, 'c1', 'pwsh', { description: '跑', command: 'echo ok' }))
+    push('tool/result', toolResult(1, 1, 'c1', 'ok\n[exit code: 0]'))
+    push('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+  const now = 1_800_000_000_000
+  const first = extractTutorial({ header: session.header, events: session.events, options: { now } })
+  const second = extractTutorial({ header: session.header, events: session.events, options: { now } })
+  assert.equal(first.generatedAt, now)
+  assert.deepEqual(first, second)
+  assert.equal(renderMarkdown(first), renderMarkdown(second))
+})
+
+test('path containment respects directory boundaries and separators', () => {
+  assert.equal(isInsideDirectory('F:/work/demo/out/a.txt', 'F:/work/demo'), true)
+  assert.equal(isInsideDirectory('F:\\work\\demo\\out\\a.txt', 'F:/work/demo'), true)
+  assert.equal(isInsideDirectory('F:/work/demo2/a.txt', 'F:/work/demo'), false, 'a sibling prefix is not inside the cwd')
+  assert.equal(isInsideDirectory('F:/work/demo', 'F:/work/demo/'), true)
+  assert.equal(isInsideDirectory('/home/me/proj/a.txt', '/home/me/proj'), true)
+  assert.equal(isInsideDirectory('/home/me/proj2/a.txt', '/home/me/proj'), false)
+  assert.equal(isInsideDirectory('relative/a.txt', ''), false)
+
+  const session = buildSession((push) => {
+    push('turn/start', { turn: 1 })
+    push('user/message', { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: '写两个文件' }] })
+    push('tool/call', toolCall(1, 1, 'c1', 'write', { file_path: 'F:/work/demo/inside.txt', content: 'a' }))
+    push('tool/result', toolResult(1, 1, 'c1', 'ok'))
+    push('tool/call', toolCall(1, 2, 'c2', 'write', { file_path: 'F:/work/demo2/outside.txt', content: 'b' }))
+    push('tool/result', toolResult(1, 2, 'c2', 'ok'))
+    push('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+  const draft = extractTutorial({
+    header: session.header,
+    events: session.events,
+    options: { now: 1_800_000_000_000, pathExists: () => false },
+  })
+  const files = draft.checks.find((check) => check.id === 'files')
+  assert.equal(files.status, 'warn')
+  assert.match(files.detail, /^1 个路径/, 'only the path under cwd is probed and reported missing')
 })

@@ -13,10 +13,6 @@ jobs:
         with:
           node-version: 24
       - name: Syntax check
-        run: |
-          node --check index.js
-          node --check client.js
-          node --check lib/extract.js
-          node --check lib/store.js
+        run: npm run check
       - name: Unit tests
         run: npm test
