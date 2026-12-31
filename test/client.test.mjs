@@ -54,7 +54,9 @@ test('the browser half loads through the DSH module loader and registers three s
     assert.equal(name, 'react')
     return fakeReact()
   })
-  assert.deepEqual(module.inject, ['slots', 'locale', 'layout'])
+  // Copy out of the vm realm: strict deepEqual compares prototypes, and the
+  // array literal inside client.js carries the sandbox's Array.prototype.
+  assert.deepEqual([...module.inject], ['slots', 'locale', 'layout'])
 
   const locales = []
   const entries = []
