@@ -175,3 +175,34 @@ test('a failed draft read answers 500 with a readable error', async () => {
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test('/save rejects a malformed draft with 400 and keeps the library clean', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-tutorial-routes-'))
+  try {
+    const store = new TutorialStore(home)
+    const routes = makeRoutes({ sessionQuery: {} }, store)
+    const nullChapter = await call(routes, '/save', { method: 'POST', body: { draft: { title: 'x', chapters: [null] } } })
+    assert.equal(nullChapter.status, 400)
+    assert.equal(nullChapter.json.ok, false)
+    const noChecks = await call(routes, '/save', { method: 'POST', body: { draft: { title: 'x', chapters: [], sources: [] } } })
+    assert.equal(noChecks.status, 400)
+    assert.equal((await call(routes, '/tutorials')).json.tutorials.length, 0, 'nothing malformed was saved')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('a malformed record already on disk still reads without a 500', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-tutorial-routes-'))
+  try {
+    const store = new TutorialStore(home)
+    // Simulate a legacy/corrupt record written before the stricter validation.
+    const saved = await store.save({ title: 'legacy', sessionId: 's', chapters: [null], stats: {} })
+    const routes = makeRoutes({ sessionQuery: {} }, store)
+    const one = await call(routes, '/tutorial', { url: `/api/session-tutorial/tutorial?id=${saved.id}` })
+    assert.equal(one.status, 200)
+    assert.equal(typeof one.json.markdown, 'string')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { classifyTool, countChecks, extractTutorial, formatClock, isInsideDirectory, renderMarkdown } from '../lib/extract.js'
+import { classifyTool, countChecks, extractTutorial, formatClock, isInsideDirectory, isRenderableDraft, renderMarkdown } from '../lib/extract.js'
 
 /** Build one synthetic session log; seq and time advance with every event. */
 function buildSession(build) {
@@ -228,4 +228,84 @@ test('path containment respects directory boundaries and separators', () => {
   const files = draft.checks.find((check) => check.id === 'files')
   assert.equal(files.status, 'warn')
   assert.match(files.detail, /^1 个路径/, 'only the path under cwd is probed and reported missing')
+})
+
+test('files check never claims an unprobed path exists', () => {
+  const session = buildSession((push) => {
+    push('turn/start', { turn: 1 })
+    push('user/message', { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: '写文件' }] })
+    push('tool/call', toolCall(1, 1, 'c1', 'write', { file_path: 'F:/work/demo/a.txt', content: 'a' }))
+    push('tool/result', toolResult(1, 1, 'c1', 'ok'))
+    push('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+  const filesOf = (options) => extractTutorial({ header: session.header, events: session.events, options }).checks.find((check) => check.id === 'files')
+  // No probe at all (the CLI default) must be unknown, not a false pass.
+  assert.equal(filesOf({ now: 1 }).status, 'unknown')
+  assert.equal(filesOf({ now: 1, pathExists: () => undefined }).status, 'unknown')
+  assert.equal(filesOf({ now: 1, pathExists: () => true }).status, 'pass')
+  assert.equal(filesOf({ now: 1, pathExists: () => false }).status, 'warn')
+})
+
+test('step budget holds even at max=1', () => {
+  const session = buildSession((push) => {
+    push('turn/start', { turn: 1 })
+    push('user/message', { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: '批量' }] })
+    for (let index = 0; index < 12; index += 1) {
+      push('tool/call', toolCall(1, 1, `c${index}`, 'bash', { command: `echo ${index}` }))
+      push('tool/result', toolResult(1, 1, `c${index}`, '[exit code: 0]'))
+    }
+    push('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+  for (const max of [1, 2, 3]) {
+    const draft = extractTutorial({ header: session.header, events: session.events, options: { maxStepsPerChapter: max, now: 1 } })
+    const steps = draft.chapters[0].steps
+    assert.equal(steps.filter((step) => step.kind !== 'gap').length, max, `max=${max} keeps exactly ${max} steps`)
+    assert.equal(draft.stats.steps, max)
+    assert.ok(steps.some((step) => step.kind === 'gap'), 'the omission is reported')
+  }
+})
+
+test('code fences survive backticks inside commands and output', () => {
+  const session = buildSession((push) => {
+    push('turn/start', { turn: 1 })
+    push('user/message', { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: '围栏' }] })
+    push('tool/call', toolCall(1, 1, 'c1', 'bash', { command: 'echo ```' }))
+    push('tool/result', toolResult(1, 1, 'c1', 'before ``` after\n[exit code: 0]'))
+    push('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+  const markdown = renderMarkdown(extractTutorial({ header: session.header, events: session.events, options: { now: 1 } }))
+  assert.ok(markdown.includes('````bash'), 'command block uses a 4-backtick fence')
+  assert.ok(markdown.includes('echo ```'), 'command text is preserved intact')
+  assert.ok(markdown.includes('````text'), 'output block uses a 4-backtick fence')
+
+  const plain = buildSession((push) => {
+    push('turn/start', { turn: 1 })
+    push('user/message', { role: 'user', id: 'u1', source: { kind: 'user' }, content: [{ type: 'text', text: '普通' }] })
+    push('tool/call', toolCall(1, 1, 'c1', 'bash', { command: 'echo ok' }))
+    push('tool/result', toolResult(1, 1, 'c1', '[exit code: 0]'))
+    push('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+  assert.ok(renderMarkdown(extractTutorial({ header: plain.header, events: plain.events, options: { now: 1 } })).includes('```bash'), 'a plain command still uses the minimal fence')
+})
+
+test('renderMarkdown tolerates a sparse or malformed draft', () => {
+  const sparse = { title: 't', sessionId: 's', goal: 'g', chapters: [], stats: {} }
+  assert.equal(typeof renderMarkdown(sparse), 'string')
+  const malformed = {
+    title: 't', sessionId: 's', goal: 'g', stats: {},
+    chapters: [null, { index: 1, title: 'c', steps: [null, { kind: 'tool', tool: 'x', seq: 1, time: 1 }] }],
+    checks: [null], sources: [null],
+  }
+  assert.equal(typeof renderMarkdown(malformed), 'string')
+  const editNoPaths = { title: 't', chapters: [{ index: 1, title: 'c', steps: [{ kind: 'edit', seq: 1, time: 1, label: '1.1', title: 'e' }] }], checks: [], sources: [] }
+  assert.equal(typeof renderMarkdown(editNoPaths), 'string')
+})
+
+test('isRenderableDraft rejects the shapes that crash rendering', () => {
+  assert.equal(isRenderableDraft({ title: 't', chapters: [], checks: [], sources: [] }), true)
+  assert.equal(isRenderableDraft({ title: 't', chapters: [null], checks: [], sources: [] }), false)
+  assert.equal(isRenderableDraft({ title: 't', chapters: [{ steps: [] }], sources: [] }), false, 'missing checks')
+  assert.equal(isRenderableDraft({ title: 't', chapters: [{ steps: null }], checks: [], sources: [] }), false)
+  assert.equal(isRenderableDraft({ title: 1, chapters: [], checks: [], sources: [] }), false)
+  assert.equal(isRenderableDraft(null), false)
 })

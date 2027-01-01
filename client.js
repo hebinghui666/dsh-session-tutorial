@@ -562,6 +562,17 @@ window.__ModuleLoader__.load({
     }
 
     function SavedList({ state, busy, onOpen, onRemove, tr }) {
+      // Two-step delete: the first click arms the row (its label becomes
+      // confirmDelete), a second click on the same row actually removes it.
+      const [arming, setArming] = React.useState(null)
+      const askRemove = (id) => {
+        if (arming === id) {
+          setArming(null)
+          onRemove(id)
+        } else {
+          setArming(id)
+        }
+      }
       return h(
         'div',
         { style: card },
@@ -578,8 +589,8 @@ window.__ModuleLoader__.load({
               h('span', { style: { ...t(13, 500), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
               h('span', { style: t(11, 400, C.dim) }, `${fmtDate(item.savedAt)} · ${tr('stepsCount', { n: item.steps })} · ${item.sessionId}`),
             ),
-            h('button', { type: 'button', style: btn('ghost', busy !== ''), disabled: busy !== '', onClick: () => onOpen(item.id) }, tr('open')),
-            h('button', { type: 'button', style: btn('ghost', busy !== ''), disabled: busy !== '', onClick: () => onRemove(item.id) }, tr('remove')),
+            h('button', { type: 'button', style: btn('ghost', busy !== ''), disabled: busy !== '', onClick: () => { setArming(null); onOpen(item.id) } }, tr('open')),
+            h('button', { type: 'button', style: { ...btn('ghost', busy !== ''), ...(arming === item.id ? { color: C.err, borderColor: C.err } : {}) }, disabled: busy !== '', onClick: () => askRemove(item.id) }, arming === item.id ? tr('confirmDelete') : tr('remove')),
           ),
         ),
       )

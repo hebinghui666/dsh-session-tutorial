@@ -122,3 +122,12 @@ test('the browser half loads through the DSH module loader and registers three s
   const button = header.component({ sessionId: 'session-a', tr: (key) => key })
   assert.equal(button.type, 'button')
 })
+
+test('delete is a two-step confirm and confirmDelete is no longer a dead key', () => {
+  // The React stand-in cannot drive SavedList's interactive state, so this is a
+  // source-level guard: the confirm label must be rendered and removal must go
+  // through the two-step helper rather than firing on the first click.
+  const source = readFileSync(CLIENT_PATH, 'utf8')
+  assert.ok(source.includes("tr('confirmDelete')"), 'confirmDelete is rendered in the UI')
+  assert.ok(source.includes('askRemove'), 'removal goes through a two-step confirm helper')
+})

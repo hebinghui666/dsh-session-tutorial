@@ -10,7 +10,7 @@
  * session's events, and every step carries the seq it came from.
  */
 import { existsSync } from 'node:fs'
-import { extractTutorial, renderMarkdown, summarizeDraft } from './lib/extract.js'
+import { extractTutorial, isRenderableDraft, renderMarkdown, summarizeDraft } from './lib/extract.js'
 import { TutorialStore } from './lib/store.js'
 
 export const name = 'dsh-session-tutorial'
@@ -33,6 +33,13 @@ function sendJson(res, status, body) {
 function messageOf(error) {
   const message = error instanceof Error ? error.message : String(error)
   return message.slice(0, 400)
+}
+
+/** An error that carries an HTTP status, so client mistakes answer 4xx not 500. */
+function httpError(status, message) {
+  const error = new Error(message)
+  error.status = status
+  return error
 }
 
 async function readBody(req) {
@@ -139,7 +146,8 @@ function makeRoutes(ctx, store) {
       const body = await work(req)
       sendJson(res, 200, { ok: true, ...body })
     } catch (error) {
-      sendJson(res, 500, { ok: false, error: messageOf(error) })
+      const status = Number.isInteger(error?.status) ? error.status : 500
+      sendJson(res, status, { ok: false, error: messageOf(error) })
     }
   }
 
@@ -170,9 +178,7 @@ function makeRoutes(ctx, store) {
       if (req.method !== 'POST') throw new Error('POST required')
       const body = await readBody(req)
       const draft = body.draft
-      if (draft === null || typeof draft !== 'object' || Array.isArray(draft) || typeof draft.title !== 'string' || !Array.isArray(draft.chapters)) {
-        throw new Error('draft is missing or malformed')
-      }
+      if (!isRenderableDraft(draft)) throw httpError(400, 'draft is missing or malformed')
       const saved = await store.save(draft)
       return { id: saved.id, savedAt: saved.savedAt, markdown: renderMarkdown(saved) }
     })),
@@ -379,4 +385,4 @@ export function apply(ctx) {
 // Test seams: the extractor is pure and the route handlers run against a fake
 // request/response, so both can be exercised without a running Host.
 export { countChecks } from './lib/extract.js'
-export { extractTutorial, renderMarkdown, summarizeDraft, makeRoutes }
+export { extractTutorial, isRenderableDraft, renderMarkdown, summarizeDraft, makeRoutes }
